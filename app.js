@@ -76,68 +76,64 @@ function status(kind,i){
  return i.day&&dateOf(i.day)<today()?'overdue':'due';
 }
 
-function hero(){
- const art=S.theme==='mono'
- ?'<rect width="600" height="150" fill="#2b2b2b"/><path d="M80 150L250 0H300L190 150Z" fill="#fff" opacity=".25"/><path d="M330 0L470 150H380Z" fill="#fff" opacity=".4"/><path d="M420 150L560 0H600V40Z" fill="#fff" opacity=".18"/>'
- :'<rect width="600" height="150" fill="#f3dfb5"/><circle cx="455" cy="48" r="24" fill="#f6b64d"/><path d="M0 95Q110 40 240 88T600 70V150H0Z" fill="#9aa77a"/><path d="M0 120Q150 75 330 115T600 100V150H0Z" fill="#5d7342"/><path d="M0 140Q220 108 600 140V150H0Z" fill="#34492c"/><path d="M110 118v-22l20-15 20 15v22Z" fill="#9c3f17"/>';
- return`<svg viewBox="0 0 600 150" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${art}</svg>`;
+const ICONS={home:'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',spend:'M3 6h18v12H3zM3 10h18',bills:'M6 3h8l4 4v14H6zM14 3v4h4',subs:'M4 9a8 8 0 0114-3l2 2M20 4v4h-4M20 15a8 8 0 01-14 3l-2-2M4 20v-4h4',inv:'M3 17l6-6 4 4 8-8M15 7h6v6',set:'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4'};
+const icon=k=>'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="'+ICONS[k]+'"/></svg>';
+const monthName=d=>d.toLocaleDateString('en-US',{month:'long',year:'numeric'});
+const nextDue=day=>{const t=today();for(let o=0;o<2;o++){const y=t.getFullYear(),m=t.getMonth()+o,d=new Date(y,m,Math.min(day,new Date(y,m+1,0).getDate()));if(d>=t)return d}};
+// Unpaid items due today or in the next six days.
+function week(kind){
+ return S[kind==='b'?'bills':'subs'].filter(i=>{if(!i.day)return false;const d=nextDue(i.day);
+  return (d-today())/864e5<7&&!((S.months[iso(d).slice(0,7)]||{})[kind+i.id]||{}).paid}).length;
 }
+const plural=(n,w)=>n+' '+w+(n===1?'':'s');
+
 function welcome(){
- const n=new Date(),h=n.getHours(),t=today();
- const all=[...S.bills.map(i=>['b',i]),...S.subs.map(i=>['s',i])];
- let next=null;
- for(const[k,i]of all){
-  if(!i.day)continue;
-  for(let o=0;o<2;o++){
-   const y=t.getFullYear(),m=t.getMonth()+o;
-   const d=new Date(y,m,Math.min(i.day,new Date(y,m+1,0).getDate()));
-   const st=(S.months[iso(d).slice(0,7)]||{})[k+i.id]||{};
-   if(d>=t&&!st.paid){if(!next||d<next.d)next={d,i,a:st.amount??i.amount};break}
-  }
- }
- const msg=!next?'Add due dates to see your next payment here'
-  :`${+next.d===+t?'Due today':'Next up '+short(next.d)}: ${esc(next.i.name)} ${fmt(+next.a)}`;
- return`<section class="card hero wide">${hero()}<div>
- <div class="mute">${n.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'})}</div>
- <h1>Good ${h<12?'morning':h<17?'afternoon':'evening'}${', '+esc(S.name||'Benjamin')}</h1>
- ${verse()}
- <span class="pill">${msg}</span></div></section>`;
+ const n=new Date(),h=n.getHours(),b=week('b'),s=week('s');
+ const art='<svg viewBox="0 0 770 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".85"/></linearGradient></defs><rect width="770" height="180" fill="#333"/><path d="M0 0H190L330 180H120Z" fill="#111" opacity=".6"/><path d="M40 180L215 0L150 180Z" fill="url(#g)"/><path d="M150 0L275 180L200 180Z" fill="url(#g)" opacity=".45"/><path d="M470 180L640 0H700L560 180Z" fill="url(#g)" opacity=".5"/><path d="M590 0L720 180L640 180Z" fill="url(#g)"/><path d="M620 180L770 40V110Z" fill="url(#g)" opacity=".6"/><path d="M360 0H520L430 180Z" fill="#000" opacity=".35"/></svg>';
+ return '<section class="hero wide">'+art+'<div><h1>Good '+(h<12?'morning':h<17?'afternoon':'evening')+', '+esc(S.name||'Benjamin')+'</h1>'
+ +'<p class="sub">'+n.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})+' · You have '+plural(b,'bill')+' due and '+plural(s,'subscription')+' renewing this week</p>'
+ +verse()+'<p class="adds"><button data-act="buy">+ Expense</button><button data-act="edit" data-k="bills">+ Bill</button><button data-act="edit" data-k="subs">+ Subscription</button><button data-act="invest">+ Investment</button></p></div></section>';
 }
 function money(){
- const t=totals(),month=view.toLocaleDateString('en-US',{month:'long',year:'numeric'});
- return`<section class="card money two"><div class="head"><h2>Available to spend</h2><span class="mute">${month}</span></div>
- <button data-act="after" data-v="1" class="${after?'sel':''}">After bills</button>
- <button data-act="after" data-v="0" class="${after?'':'sel'}">Before bills</button>
- <div class="big">${fmt(after?t.after:t.before)}</div>
- <div class="line"><span>Income (${t.checks} paychecks)</span><b>${fmt(t.income)}</b></div>
- <div class="line"><span>Purchases so far</span><b>-${fmt(t.spent)}</b></div>
- ${after?`<div class="line"><span>Bills</span><b>-${fmt(t.bills)}</b></div><div class="line"><span>Subscriptions</span><b>-${fmt(t.subs)}</b></div>`:''}
- <p><button data-act="buy">+ Add purchase</button></p></section>`;
+ const t=totals(),cat=name=>S.budgets.find(c=>c.name.toLowerCase().startsWith(name))?.id;
+ const home=sum(S.bills.filter(i=>/mortgage|rent/i.test(i.name)),i=>amt('b',i));
+ const g=cat('groceries'),gas=cat('gas'),spentIn=id=>sum(t.buys.filter(x=>x.cat===id),x=>x.amount);
+ const bars=[['Housing',home],['Bills',t.bills-home],['Subscriptions',t.subs],['Groceries',spentIn(g)],['Gas',spentIn(gas)],['Other',t.spent-spentIn(g)-spentIn(gas)]];
+ const max=Math.max(...bars.map(x=>x[1]),1);
+ const prev=iso(new Date(view.getFullYear(),view.getMonth()-1,1));
+ const before=sum(S.purchases.filter(x=>x.date.startsWith(prev.slice(0,7))),x=>x.amount);
+ const change=before?Math.round((t.spent-before)/before*100):null;
+ const year=sum(S.purchases.filter(x=>x.date.startsWith(ym().slice(0,4))),x=>x.amount);
+ return '<section class="card two"><div class="head"><span class="eyebrow">Expenses · '+monthName(view)+'</span><button data-act="tab" data-v="spend">View all</button></div>'
+ +'<div class="big">'+fmt(t.spent+t.bills+t.subs)+'</div><div class="mute">'+(change===null?'':(change<0?'↓ ':'↑ ')+Math.abs(change)+'% purchases vs. last month · ')+'<b>'+fmt(year)+'</b> purchases this year</div>'
+ +'<div class="chart">'+bars.map(([n,v],i)=>'<div title="'+n+': '+fmt(v)+'"><i class="c'+i+'" style="height:'+Math.max(2,v/max*96)+'px"></i><span>'+n+'</span></div>').join('')+'</div>'
+ +'<div class="avail"><div><span class="eyebrow">Available to spend</span><div class="big">'+fmt(after?t.after:t.before)+'</div></div>'
+ +'<div class="toggle"><button data-act="after" data-v="1" class="'+(after?'sel':'')+'">After bills</button><button data-act="after" data-v="0" class="'+(after?'':'sel')+'">Before bills</button></div></div>'
+ +'<div class="mute">'+fmt(t.income)+' income ('+t.checks+' paychecks) − '+fmt(t.spent)+' purchases'+(after?' − '+fmt(t.bills+t.subs)+' bills and subscriptions':'')+'</div></section>';
 }
 function calendar(){
- const first=view.getDay(),t=today(),p=paydays()||[];
- let cells=['S','M','T','W','T','F','S'].map(d=>`<span class="mute">${d}</span>`).join('')+'<span></span>'.repeat(first);
- for(let d=1;d<=dim();d++){
-  const due=[...S.bills,...S.subs].filter(i=>i.day&&+dateOf(i.day)===+dateOf(d));
-  const pay=p.includes(d)||S.incomes.some(i=>i.day&&+dateOf(i.day)===+dateOf(d));
-  const is=+dateOf(d)===+t;
-  cells+=`<span class="${is?'today':due.length||pay?'ev':''}" title="${esc(due.map(i=>i.name).join(', '))}">${d}<small>${due.length?'●':''}${pay?'$':''}</small></span>`;
+ const t=today(),p=paydays()||[],y=view.getFullYear(),m=view.getMonth(),first=view.getDay();
+ let cells=['S','M','T','W','T','F','S'].map(d=>'<em>'+d+'</em>').join('');
+ for(let n=0;n<Math.ceil((first+dim())/7)*7;n++){
+  const date=new Date(y,m,n-first+1),d=date.getDate(),inside=date.getMonth()===m;
+  const due=inside?[...S.bills,...S.subs].filter(i=>i.day&&+dateOf(i.day)===+date):[];
+  const pay=inside&&(p.includes(d)||S.incomes.some(i=>i.day&&+dateOf(i.day)===+date));
+  cells+='<span class="'+(+date===+t?'today':!inside?'out':due.length||pay?'ev':'')+'" title="'+esc(due.map(i=>i.name).concat(pay?['Money in']:[]).join(', '))+'">'+d+(pay?'<small>$</small>':'')+'</span>';
  }
- return`<section class="card"><div class="head"><button data-act="month" data-v="-1" aria-label="Previous month">‹</button>
- <h2>${view.toLocaleDateString('en-US',{month:'long',year:'numeric'})}</h2>
- <button data-act="month" data-v="1" aria-label="Next month">›</button></div>
- <div class="cal">${cells}</div><div class="mute">● payment due &nbsp; $ money in</div></section>`;
+ const soon=week('b')+week('s');
+ return '<section class="card"><div class="head"><span class="eyebrow">'+monthName(view)+'</span><span><button class="round" data-act="month" data-v="-1" aria-label="Previous month">‹</button> <button class="round" data-act="month" data-v="1" aria-label="Next month">›</button></span></div>'
+ +'<div class="cal">'+cells+'</div><div class="foot mute">'+plural(soon,'payment')+' due this week</div></section>';
 }
 function list(kind,title){
  const key=kind==='b'?'bills':'subs';
- const items=[...S[key]].sort((a,b)=>(a.day||99)-(b.day||99));
- const rows=items.map(i=>{const s=status(kind,i);return`<div class="row ${s==='paid'?'paid':''}">
-  <div class="grow">${esc(i.name)}<div class="mute">${i.day?'Due '+short(dateOf(i.day)):'No due date yet'}</div></div>
-  <b>${fmt(+amt(kind,i))}</b>
-  <button class="tag ${s}" data-act="paid" data-k="${kind}" data-id="${esc(i.id)}">${s.toUpperCase()}</button>
-  <button data-act="edit" data-k="${key}" data-id="${esc(i.id)}" aria-label="Edit ${esc(i.name)}">Edit</button></div>`}).join('');
- return`<section class="card"><div class="head"><h2>${title}</h2><button data-act="edit" data-k="${key}">+ Add</button></div>
- <div class="mute">${fmt(sum(items,i=>amt(kind,i)))} this month</div>${rows||'<p class="mute">Nothing added yet.</p>'}</section>`;
+ const items=[...S[key]].sort((x,y)=>(x.day||99)-(y.day||99));
+ const rows=items.map(i=>{const s=status(kind,i);
+  const when=i.day?(kind==='s'?'Renews ':'Due ')+short(dateOf(i.day)):'No date yet';
+  return '<div class="row">'+(kind==='s'?'<span class="av">'+esc(i.name.replace(/[^A-Za-z0-9]/g,'').slice(0,2).toUpperCase())+'</span>':'')
+  +'<button class="name grow" data-act="edit" data-k="'+key+'" data-id="'+esc(i.id)+'" title="Edit">'+esc(i.name)+'<span>'+when+'</span></button>'
+  +'<b>'+fmt(+amt(kind,i))+'</b><button class="tag '+s+'" data-act="paid" data-k="'+kind+'" data-id="'+esc(i.id)+'">'+s.toUpperCase()+'</button></div>'}).join('');
+ return '<section class="card"><div class="head"><span class="eyebrow">'+title+'</span><button class="round" data-act="edit" data-k="'+key+'" aria-label="Add">+</button></div>'
+ +'<div class="total"><b>'+fmt(sum(items,i=>amt(kind,i)))+'</b>/mo · '+items.length+' '+(kind==='s'?'active':'bills')+'</div>'+(rows||'<p class="mute">Nothing added yet.</p>')+'</section>';
 }
 function budgets(){
  const t=totals();
@@ -155,8 +151,15 @@ function purchases(){
  return`<section class="card wide"><div class="head"><h2>Purchases</h2><button class="solid" data-act="buy">+ Add purchase</button></div>${rows||'<p class="mute">No purchases logged this month.</p>'}</section>`;
 }
 function invest(){
- return`<section class="card invest"><div class="head"><h2>Investments</h2><button data-act="invest">Update</button></div>
- <div class="big">${fmt(+S.invest.total)}</div><div class="mute">${S.invest.updated?'Entered by hand, '+short(parse(S.invest.updated)):'Coming later. You can enter a total for now.'}</div></section>`;
+ const h=S.invest.history||[];
+ let chart='',change='';
+ if(h.length>1){
+  const v=h.map(x=>x.total),lo=Math.min(...v),span=Math.max(...v)-lo||1;
+  chart='<svg class="spark" viewBox="0 0 200 70" preserveAspectRatio="none"><polyline points="'+v.map((x,i)=>(i/(v.length-1)*200)+','+(65-(x-lo)/span*60)).join(' ')+'"/></svg>';
+  const a0=v[v.length-2];if(a0)change='<b>'+((v.at(-1)-a0)/a0*100).toFixed(1)+'%</b>';
+ }
+ return '<section class="card"><div class="head"><span class="eyebrow">Investments</span>'+change+'</div><div class="total big2">'+fmt(+S.invest.total)+'</div>'+chart
+ +'<p class="mute">'+(h.length>1?'Since '+short(parse(h[0].date)):'Update the total now and then to build the chart.')+'</p><button data-act="invest">Update total</button></section>';
 }
 function settings(){
  return`<section class="card wide"><h2>Income</h2>
@@ -164,7 +167,7 @@ function settings(){
  ${S.incomes.map(i=>`<div class="row"><div class="grow">${esc(i.name)}<div class="mute">${i.day?'Monthly on day '+i.day:'Monthly, no date yet'}</div></div><b>${fmt(+i.amount)}</b><button data-act="edit" data-k="incomes" data-id="${esc(i.id)}">Edit</button></div>`).join('')}
  <p><button data-act="edit" data-k="incomes">+ Add income</button></p></section>
  <section class="card wide"><h2>App</h2>
- <p><button data-act="name">Your name</button> <button data-act="theme">Switch colors</button></p>
+ <p><button data-act="name">Your name</button></p>
  <p><button data-act="export">Download backup</button> <button data-act="import">Load a file</button></p>
  <h2>Daily verse</h2>
  <p><button data-act="esv">${localStorage.getItem(ESVKEY)?'Change':'Add'} ESV key</button></p>
@@ -172,13 +175,17 @@ function settings(){
  <p class="mute">Your figures are stored only in this browser on this device. Download a backup now and then.</p></section>`;
 }
 function render(){
- document.documentElement.dataset.theme=S.theme;
- $('#nav').innerHTML=[['home','Home'],['spend','Spending'],['bills','Bills'],['set','Settings']]
-  .map(([k,n])=>`<button data-act="tab" data-v="${k}" class="${tab===k?'sel':''}">${n}</button>`).join('');
+ const item=([k,n])=>'<button data-act="tab" data-v="'+k+'" class="'+(tab===k?'sel':'')+'">'+icon(k)+'<span>'+n+'</span></button>';
+ const who=S.name||'Benjamin';
+ $('#nav').innerHTML='<div class="logo"><i>'+icon('inv')+'</i>My Money</div>'
+  +[['home','Home'],['spend','Expenses'],['bills','Bills'],['subs','Subscriptions'],['inv','Investments'],['set','Settings']].map(item).join('')
+  +'<div class="who"><i>'+esc(who.slice(0,1).toUpperCase())+'</i><div>'+esc(who)+'<span>Personal</span></div></div>';
  $('#main').innerHTML={
-  home:()=>welcome()+money()+calendar()+list('s','Subscriptions')+list('b','Monthly bills')+invest(),
+  home:()=>welcome()+money()+calendar()+list('s','Subscriptions')+list('b','Upcoming bills')+invest(),
   spend:()=>money()+calendar()+budgets()+purchases(),
-  bills:()=>list('b','Monthly bills')+list('s','Subscriptions')+calendar(),
+  bills:()=>list('b','Upcoming bills')+calendar(),
+  subs:()=>list('s','Subscriptions')+calendar(),
+  inv:invest,
   set:settings}[tab]();
 }
 
@@ -224,9 +231,9 @@ const acts={
  buy:e=>buy(e.id),
  pay:()=>ask('Paycheck',[['amount','Take-home amount','number',S.pay.amount],['next','Next payday','date',S.pay.next]],v=>S.pay={amount:+v.amount,next:v.next}),
  name:()=>ask('Your name',[['who','What should the app call you?','text',S.name]],v=>S.name=v.who.trim()),
- invest:()=>ask('Investments',[['total','Total value','number',S.invest.total]],v=>S.invest={total:+v.total,updated:iso(today())}),
+ invest:()=>ask('Investments',[['total','Total value','number',S.invest.total]],v=>{const date=iso(today()),total=+v.total;
+  S.invest={total,updated:date,history:[...(S.invest.history||[]).filter(x=>x.date!==date),{date,total}]}}),
  esv:()=>ask('ESV key',[['key','Paste your key','password',localStorage.getItem(ESVKEY)||'']],v=>{localStorage.setItem(ESVKEY,v.key.trim());verseError=''}),
- theme:()=>{S.theme=S.theme==='mono'?'warm':'mono';save()},
  export:()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:'application/json'}));a.download='my-money-backup-'+iso(today())+'.json';a.click();URL.revokeObjectURL(a.href)},
  import:()=>$('#file').click()
 };
